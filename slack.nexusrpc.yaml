@@ -1,0 +1,285 @@
+nexusrpc: "1.0.0"
+$schema: https://json-schema.org/draft/2020-12/schema
+
+services:
+  SlackService:
+    # The wire names are pinned so that callers built against earlier versions still reach the
+    # service and operations.
+    fqn: SlackService
+    x-go-name: SlackService
+    description: "Slack Web API calls made with the connector's bot token. Each operation makes one call."
+    operations:
+      startStream:
+        fqn: startStream
+        description: "chat.startStream: start a streamed message in a thread. Returns its ts."
+        input:
+          $ref: "#/$defs/StartStreamInput"
+        output:
+          $ref: "#/$defs/MessageOutput"
+      appendStream:
+        fqn: appendStream
+        description: "chat.appendStream: add chunks to a streamed message."
+        input:
+          $ref: "#/$defs/AppendStreamInput"
+        output:
+          $ref: "#/$defs/EmptyOutput"
+      stopStream:
+        fqn: stopStream
+        description: "chat.stopStream: end a streamed message, optionally with last chunks."
+        input:
+          $ref: "#/$defs/StopStreamInput"
+        output:
+          $ref: "#/$defs/EmptyOutput"
+      postMessage:
+        fqn: postMessage
+        description: "chat.postMessage: post a message. Returns its ts."
+        input:
+          $ref: "#/$defs/PostMessageInput"
+        output:
+          $ref: "#/$defs/MessageOutput"
+      updateMessage:
+        fqn: updateMessage
+        description: "chat.update: replace a message's text or blocks."
+        input:
+          $ref: "#/$defs/UpdateMessageInput"
+        output:
+          $ref: "#/$defs/EmptyOutput"
+      deleteMessage:
+        fqn: deleteMessage
+        description: "chat.delete: delete a message."
+        input:
+          $ref: "#/$defs/DeleteMessageInput"
+        output:
+          $ref: "#/$defs/EmptyOutput"
+      setThreadStatus:
+        fqn: setThreadStatus
+        description: "assistant.threads.setStatus: set or clear the status line of an assistant thread."
+        input:
+          $ref: "#/$defs/SetThreadStatusInput"
+        output:
+          $ref: "#/$defs/EmptyOutput"
+      openView:
+        fqn: openView
+        description: "views.open: open a modal. Returns the view's ID."
+        input:
+          $ref: "#/$defs/OpenViewInput"
+        output:
+          $ref: "#/$defs/OpenViewOutput"
+
+$defs:
+  StreamChunk:
+    type: object
+    description: "One chunk of a streamed message. A markdownText chunk has text and nothing else; a taskUpdate chunk has id and title, and optionally status, details and output, and no text"
+    properties:
+      type:
+        type: string
+        enum: [markdownText, taskUpdate]
+        description: "markdownText (Slack's markdown_text) or taskUpdate (Slack's task_update, shown as a task card)"
+      text:
+        type: string
+        description: "markdownText: the markdown to add"
+      id:
+        type: string
+        description: "taskUpdate: the task's ID. A later chunk with the same ID updates the same card"
+      title:
+        type: string
+        description: "taskUpdate: the card's title"
+      status:
+        type: string
+        enum: [inProgress, complete, error]
+        description: "taskUpdate: Slack's in_progress, complete or error"
+      details:
+        type: string
+        description: "taskUpdate: text shown in the card. Slack appends it to what the card already shows"
+      output:
+        type: string
+        description: "taskUpdate: the task's result or error text"
+    required: [type]
+    additionalProperties: false
+
+  Block:
+    type: object
+    description: "One Block Kit block, as Slack's JSON. Sent to Slack unchanged"
+    additionalProperties: true
+
+  View:
+    type: object
+    description: "A modal view, as Slack's JSON: type (modal), title, blocks, close, submit, private_metadata, callback_id, clear_on_close, notify_on_close and external_id. The blocks are sent unchanged; any other field is refused"
+    additionalProperties: true
+
+  StartStreamInput:
+    type: object
+    properties:
+      channel:
+        type: string
+        minLength: 1
+        description: "The channel ID"
+      threadTs:
+        type: string
+        description: "The ts of the thread's parent message"
+      recipientUserId:
+        type: string
+        description: "The user the stream is for"
+      recipientTeamId:
+        type: string
+        description: "The user's team. Defaults to the bot's team, from auth.test at startup"
+      taskDisplayMode:
+        type: string
+        enum: [timeline, plan]
+        description: "How task cards show: as a timeline or grouped as a plan. Slack's default if unset"
+      chunks:
+        type: array
+        items:
+          $ref: "#/$defs/StreamChunk"
+        description: "The message's first chunks"
+    required: [channel]
+    additionalProperties: false
+
+  AppendStreamInput:
+    type: object
+    properties:
+      channel:
+        type: string
+        minLength: 1
+      ts:
+        type: string
+        minLength: 1
+        description: "The streamed message's ts, from startStream"
+      chunks:
+        type: array
+        minItems: 1
+        items:
+          $ref: "#/$defs/StreamChunk"
+    required: [channel, ts, chunks]
+    additionalProperties: false
+
+  StopStreamInput:
+    type: object
+    properties:
+      channel:
+        type: string
+        minLength: 1
+      ts:
+        type: string
+        minLength: 1
+        description: "The streamed message's ts, from startStream"
+      chunks:
+        type: array
+        items:
+          $ref: "#/$defs/StreamChunk"
+        description: "Last chunks to add before the stream ends"
+    required: [channel, ts]
+    additionalProperties: false
+
+  PostMessageInput:
+    type: object
+    properties:
+      channel:
+        type: string
+        minLength: 1
+        description: "The channel ID"
+      threadTs:
+        type: string
+        description: "Post as a reply in this thread"
+      text:
+        type: string
+        description: "The message text, or the notification fallback when blocks are set. Sent unescaped"
+      blocks:
+        type: array
+        items:
+          $ref: "#/$defs/Block"
+        description: "Block Kit blocks"
+    required: [channel]
+    additionalProperties: false
+
+  UpdateMessageInput:
+    type: object
+    properties:
+      channel:
+        type: string
+        minLength: 1
+      ts:
+        type: string
+        minLength: 1
+        description: "The message's ts"
+      text:
+        type: string
+        description: "The new text. Sent unescaped"
+      markdownText:
+        type: string
+        description: "The new text as markdown (Slack's markdown_text)"
+      blocks:
+        type: array
+        items:
+          $ref: "#/$defs/Block"
+        description: "The new Block Kit blocks"
+    required: [channel, ts]
+    additionalProperties: false
+
+  DeleteMessageInput:
+    type: object
+    properties:
+      channel:
+        type: string
+        minLength: 1
+      ts:
+        type: string
+        minLength: 1
+        description: "The message's ts"
+    required: [channel, ts]
+    additionalProperties: false
+
+  SetThreadStatusInput:
+    type: object
+    properties:
+      channel:
+        type: string
+        minLength: 1
+      threadTs:
+        type: string
+        minLength: 1
+        description: "The ts of the thread's parent message"
+      status:
+        type: string
+        description: "The status line, such as is thinking... Empty clears it"
+      loadingMessages:
+        type: array
+        items:
+          type: string
+        description: "Messages Slack shows in turn while the status is set. None may contain a comma"
+    required: [channel, threadTs, status]
+    additionalProperties: false
+
+  OpenViewInput:
+    type: object
+    properties:
+      triggerId:
+        type: string
+        minLength: 1
+        description: "The trigger_id from the interaction that opens the modal. It expires about 3 seconds after the click"
+      view:
+        $ref: "#/$defs/View"
+    required: [triggerId, view]
+    additionalProperties: false
+
+  MessageOutput:
+    type: object
+    properties:
+      ts:
+        type: string
+        description: "The message's ts"
+    required: [ts]
+    additionalProperties: false
+
+  EmptyOutput:
+    type: object
+    additionalProperties: false
+
+  OpenViewOutput:
+    type: object
+    properties:
+      viewId:
+        type: string
+        description: "The opened view's ID"
+    required: [viewId]
+    additionalProperties: false
