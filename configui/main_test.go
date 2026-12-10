@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"github.com/temporalio/nexus-connector-slack/clients/go/slackapi"
 	"github.com/temporalio/nexus-connector-slack/fakeslack"
-	"github.com/temporalio/nexus-connector-slack/generated/slackapi"
 	"github.com/temporalio/nexus-connector-slack/nexus-connector-shared/configui"
 	"github.com/temporalio/nexus-connector-slack/nexus-connector-shared/settings"
 	ct "github.com/temporalio/nexus-connector-slack/nexus-connector-shared/test/configuitest"

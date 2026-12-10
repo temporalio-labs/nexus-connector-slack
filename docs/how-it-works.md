@@ -32,8 +32,7 @@ callback. The operations are listed in the [README](../README.md).
 
 | Path | What it is |
 |---|---|
-| `slack.nexusrpc.yaml` | The contract. |
-| `generated/slackapi/` | Go types generated from the contract. |
+| `clients/` | The contract, `slack.nexusrpc.yaml`, and the typed clients generated from it; the connector imports `clients/go/slackapi`. |
 | `slackconnector/` | The connector as a library: `Connect`, `Register`, the activities, error mapping, and `settings.go`, every environment variable the Outbound Connector reads. |
 | `cmd/outbound/` | The Outbound Connector. |
 | `configui/` | The [setup page](setup.md#setup-page). |

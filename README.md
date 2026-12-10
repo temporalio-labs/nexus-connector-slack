@@ -32,7 +32,7 @@ Your workflow needs no Slack token or SDK of its own.
 | `setThreadStatus` | `assistant.threads.setStatus` | |
 | `openView` | `views.open` | `viewId` |
 
-The contract, [`slack.nexusrpc.yaml`](slack.nexusrpc.yaml), describes every field.
+The contract, [`slack.nexusrpc.yaml`](clients/slack.nexusrpc.yaml), describes every field.
 
 ## When to use it
 
@@ -81,8 +81,7 @@ started.
 **How to call it**
 
 - [Usage](docs/usage.md): calling each operation from a workflow, with Go examples.
-- [Typed clients](docs/clients.md): generating typed callers from the contract for Go, Python,
-  TypeScript and Java.
+- [Typed clients](clients/): generated callers for Go, Python, TypeScript, Java and C#.
 
 **Usage and encryption**
 

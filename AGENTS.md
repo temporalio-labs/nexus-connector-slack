@@ -93,10 +93,9 @@ default to `connectors` and are kept apart by task queue. This one's is the cons
 ## Call it
 
 From a workflow, with a Nexus client for `SlackService` on the endpoint. Go callers use
-`generated/slackapi`; `testcaller/workflow.go` (`ReplyWorkflow`) calls every operation and is the
-example to copy. Other languages generate types from `slack.nexusrpc.yaml` with nexgen 0.2.9
-(`go`, `python`, `typescript`, `java`; exact commands in docs/clients.md, and
-`make clients` runs all four into `.build/clients/`).
+`clients/go/slackapi`; `testcaller/workflow.go` (`ReplyWorkflow`) calls every operation and is the
+example to copy. Generated clients for Python, TypeScript, Java and C# are in `clients/` (see
+clients/README.md).
 
 ```go
 c := workflow.NewNexusClient("slack-endpoint", slackapi.SlackService.ServiceName)
@@ -182,8 +181,7 @@ the operation runs: a `PayloadValidationError` when a generated caller encodes i
 ### Commands
 
 ```bash
-make generate        # regenerate generated/slackapi from slack.nexusrpc.yaml (downloads the pinned nexgen into .build/)
-make clients         # generate Go, Python, TypeScript and Java callers into .build/clients/ (not committed)
+make generate        # regenerate every client in clients/ from clients/slack.nexusrpc.yaml (downloads the pinned nexgen into .build/)
 make docs            # regenerate docs/setup.md's table of environment variables from slackconnector/settings.go
 make configui        # serve the setup page on http://localhost:8090
 make test            # go test -race; includes testcaller's end-to-end test, which needs the temporal CLI
@@ -198,10 +196,10 @@ a form.
 
 ### Rules for changes
 
-- The contract is `slack.nexusrpc.yaml`. After editing it, run `make generate` and commit
-  `generated/slackapi`; CI fails if it is stale. Never edit generated code. The `fqn`s pin the wire
+- The contract is `clients/slack.nexusrpc.yaml`. After editing it, run `make generate` and commit
+  `clients/`; CI fails if it is stale. Never edit generated code. The `fqn`s pin the wire
   names; keep them. Optional fields are pointers. An open JSON object (blocks, view) is
-  `type: object` with `additionalProperties: true`, which nexgen 0.2.9 generates as a struct with
+  `type: object` with `additionalProperties: true`, which nexgen 0.2.13 generates as a struct with
   `AdditionalProperties map[string]json.RawMessage`.
 - **A new environment variable goes in `slackconnector/settings.go` only**: a `settings.Define`
   with its help, default, required and check, added to a section of `Settings`; read it with

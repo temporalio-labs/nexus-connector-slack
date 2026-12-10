@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"github.com/temporalio/nexus-connector-slack/clients/go/slackapi"
 	"github.com/temporalio/nexus-connector-slack/fakeslack"
-	"github.com/temporalio/nexus-connector-slack/generated/slackapi"
 	"go.temporal.io/sdk/log"
 	"go.temporal.io/sdk/testsuite"
 )

@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/temporalio/nexus-connector-slack/generated/slackapi"
+	"github.com/temporalio/nexus-connector-slack/clients/go/slackapi"
 	"go.temporal.io/sdk/workflow"
 )
 
