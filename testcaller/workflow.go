@@ -106,3 +106,13 @@ func ReplyWorkflow(ctx workflow.Context, in ReplyInput) (ReplyOutput, error) {
 	out.ViewID = opened.ViewID
 	return out, nil
 }
+
+// PostWorkflow posts text to channel with postMessage and returns the message's ts. The starter
+// runs it to send a test message after setup.
+func PostWorkflow(ctx workflow.Context, channel, text string) (string, error) {
+	c := workflow.NewNexusClient(EndpointName, slackapi.SlackService.ServiceName)
+	var out slackapi.MessageOutput
+	err := c.ExecuteOperation(ctx, slackapi.SlackService.PostMessage, slackapi.PostMessageInput{Channel: channel, Text: &text},
+		workflow.NexusOperationOptions{ScheduleToCloseTimeout: time.Minute}).Get(ctx, &out)
+	return out.Ts, err
+}

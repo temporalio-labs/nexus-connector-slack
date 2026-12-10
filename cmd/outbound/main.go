@@ -13,13 +13,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
 	"github.com/slack-go/slack"
+	"github.com/temporalio/nexus-connector-slack/nexus-connector-shared/logging"
 	"github.com/temporalio/nexus-connector-slack/nexus-connector-shared/report"
 	"github.com/temporalio/nexus-connector-slack/nexus-connector-shared/settings"
 	"github.com/temporalio/nexus-connector-slack/nexus-connector-shared/startup"
@@ -34,29 +35,33 @@ func main() {
 	defer stop()
 
 	env := settings.OS()
+	logging.Install(env)
 	s, activities, auth, opts, c := checkAll(env, client.Dial, func(ctx context.Context, token string) (*slackconnector.Activities, *slack.AuthTestResponse, error) {
 		return slackconnector.Connect(ctx, token)
 	})
 	if err := s.Problems(); err != nil {
-		log.Fatal(err)
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
 	defer c.Close()
 
-	log.Print(startupReport(env, auth, opts))
+	fmt.Fprintln(os.Stderr, startupReport(env, auth, opts))
 	if err := s.Ready(ctx); err != nil {
 		if errors.Is(err, startup.ErrStopped) {
-			log.Print("Stopped while starting")
+			slog.Info("Stopped while starting")
 			return
 		}
-		log.Fatal(err)
+		slog.Error("Can't start", "error", err)
+		os.Exit(1)
 	}
 
 	w := worker.New(c, slackconnector.TaskQueue, worker.Options{})
 	slackconnector.Register(w, activities)
 
-	log.Printf("Starting worker on namespace %q, task queue %q", opts.Namespace, slackconnector.TaskQueue)
+	slog.Info("Starting worker", "namespace", opts.Namespace, "taskQueue", slackconnector.TaskQueue)
 	if err := w.Run(worker.InterruptCh()); err != nil {
-		log.Fatalf("Worker exited with error: %v", err)
+		slog.Error("Worker exited", "error", err)
+		os.Exit(1)
 	}
 }
 
@@ -96,6 +101,7 @@ func startupReport(env settings.Env, auth *slack.AuthTestResponse, temporal clie
 			{Name: "bot user", Value: fmt.Sprintf("%s (%s)", auth.User, auth.UserID)},
 		}},
 		temporalclient.Section(env, temporal),
+		logging.ReportSection(env),
 	}
 	behavior := []string{
 		"Serve the SlackService Nexus service: each operation runs as a standalone activity that makes one Slack Web API call as the bot user.",

@@ -65,11 +65,11 @@ It is not a fit when:
 
 ## Documentation
 
+**Setup**
+
 There are a lot of options, because the connector is meant to be flexible enough for different
 Slack setups. Most of them can stay at their defaults: you need a handful of settings to get
 started.
-
-**Setup**
 
 - [Setup](docs/setup.md): create the Slack app and bot token and the endpoint, set the environment
   variables and run the Outbound Connector.
@@ -92,12 +92,12 @@ started.
 
 **Testing**
 
-- [Testing](docs/testing.md): the test suites and the end-to-end test. A good place to get sample
-  code: a working caller that calls every operation.
+- [Testing](docs/testing.md): running the tests, and a working caller that calls every operation
+  to copy from.
 
 **For maintainers**
 
-- [How it works](docs/how-it-works.md): the design, the code and the known gaps.
+- [How it works](docs/how-it-works.md): the design, the guarantees and the known gaps.
 
 AI agents: see [AGENTS.md](AGENTS.md).
 

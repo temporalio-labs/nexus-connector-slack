@@ -17,9 +17,7 @@ says which.
 
 **Everything that reads or writes these payloads must use the same codec and keys**: your callers'
 workers and the Outbound Connector, and the codec server behind the Temporal UI, if you want to
-read payloads there. A worker without the codec fails to decode what the others encrypted: the
-Outbound Connector without it fails every call with `handler error (BAD_REQUEST): cannot
-deserialize operation input`.
+read payloads there. A worker without the codec can't decode what the others encrypted.
 
 The Outbound Connector has to see plaintext to do its job: it sends your text, blocks and views to
 Slack. Run it where you would run any code that handles the data.
@@ -49,22 +47,9 @@ The Outbound Connector sends each payload to `<endpoint>/encode` and `<endpoint>
 `X-Namespace` header set to its namespace, as the UI and CLI do, so a codec server that picks keys
 by namespace works unchanged. The Outbound Connector holds no keys.
 
-At startup, after connecting to Slack and Temporal and logging the startup report, it
-encrypts a test payload and decrypts it again:
-
-```
-INFO Payload codec works: payloads are encoded with the remote codec at https://codec.example.com (TEMPORAL_CODEC_AUTH set)
-```
-
-Until that works it waits, logging why every 5 seconds, and starts the worker only once it does:
-
-```
-WARN Can't use the payload codec yet; retrying in 5s. Check the codec server is running and TEMPORAL_CODEC_ENDPOINT and TEMPORAL_CODEC_AUTH are right. error="encode a test payload: Unauthorized: ..."
-```
-
-An endpoint that isn't an `http` or `https` URL stops the Outbound Connector at once, under
-`Failed to load Temporal client configuration:`. A codec server that returns the test payload
-unchanged is a warning: payloads would reach Temporal unencrypted.
+At startup the Outbound Connector encrypts a test payload and decrypts it again, and logs
+`Payload codec works`. Until that works it waits, and starts the worker only once it does. An
+endpoint that isn't an `http` or `https` URL stops it at once.
 
 Each call to the codec server is an HTTP round trip, a few per operation. Run the codec server
 close to the Outbound Connector.
@@ -98,9 +83,9 @@ encrypts each error's details, message and stack trace (`EncodeCommonAttributes`
 stores the message as `Encoded failure`; the error's type (such as `InvalidRequest`) and whether it
 is retryable stay readable, so callers can still branch on them. Your workers need the same failure
 converter to read the messages: `temporal.NewDefaultFailureConverter` with your data converter and
-`EncodeCommonAttributes: true`; `TestEndToEnd_Encrypted` shows how. Without it, a worker sees `Encoded failure` and no error is
-raised. The Temporal UI shows the messages through the codec server; without it, `Encoded failure`.
-A worker that encrypts errors reads unencrypted ones as they are, so the two can be mixed.
+`EncodeCommonAttributes: true` (`testcaller/e2e_test.go`'s `TestEndToEnd_Encrypted` shows how).
+Without it, a worker sees `Encoded failure` as the message. A worker that encrypts errors reads
+unencrypted ones as they are, so the two can be mixed.
 
 ## Try it locally
 
@@ -156,21 +141,6 @@ for testing only: a real codec gets its keys from a key management service.
 
    Each payload's `encoding` is `binary/encrypted` (base64 in the output).
 
-`testcaller/e2e_test.go`'s `TestEndToEnd_Encrypted` does all of this with `fakeslack`, no token
-needed: the caller encrypts with the demo codec, the Outbound Connector uses a codec server, and
-the test checks every operation's input in the caller's history, and every activity's input and
-result in the Outbound Connector's namespace, is `binary/encrypted` without the plaintext.
-
 ## Troubleshooting
 
-- **`Can't use the payload codec yet`** at startup: the codec server isn't reachable, or refused the
-  request (`Unauthorized`: check `TEMPORAL_CODEC_AUTH`). The Outbound Connector waits; fix it and it
-  carries on.
-- **Every call fails with `handler error (BAD_REQUEST): cannot deserialize operation input`**, with
-  callers that encrypt: the Outbound Connector has no codec, or a different one. Give every worker
-  the same codec and keys.
-- **`payload encrypted with key "...", but this codec has key "..."`** (demo codec): the programs
-  have different `DEMO_ENCRYPTION_KEY` values.
-- **The UI shows `binary/encrypted` payloads**: start it with the codec server
-  (`--ui-codec-endpoint` for the dev server; on Temporal Cloud, set the codec server in the UI's
-  settings).
+See [Troubleshooting: Encryption](troubleshooting.md#encryption).

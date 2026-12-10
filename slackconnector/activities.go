@@ -10,6 +10,7 @@ import (
 
 	"github.com/slack-go/slack"
 	"github.com/temporalio/nexus-connector-slack/generated/slackapi"
+	"go.temporal.io/sdk/activity"
 )
 
 // Each activity makes one Slack Web API call, with the slack-go method the agent harness uses.
@@ -38,8 +39,8 @@ func (a *Activities) StartStream(ctx context.Context, in slackapi.StartStreamInp
 		return slackapi.MessageOutput{}, err
 	}
 	_, ts, err := a.client.StartStreamContext(ctx, in.Channel, opts...)
-	if err != nil {
-		return slackapi.MessageOutput{}, slackError("chat.startStream", err)
+	if err := called(ctx, "startStream", "chat.startStream", in.Channel, err); err != nil {
+		return slackapi.MessageOutput{}, err
 	}
 	return slackapi.MessageOutput{Ts: ts}, nil
 }
@@ -50,8 +51,9 @@ func (a *Activities) AppendStream(ctx context.Context, in slackapi.AppendStreamI
 	if err != nil {
 		return slackapi.EmptyOutput{}, err
 	}
-	if _, _, err := a.client.AppendStreamContext(ctx, in.Channel, in.Ts, opts...); err != nil {
-		return slackapi.EmptyOutput{}, slackError("chat.appendStream", err)
+	_, _, err = a.client.AppendStreamContext(ctx, in.Channel, in.Ts, opts...)
+	if err := called(ctx, "appendStream", "chat.appendStream", in.Channel, err); err != nil {
+		return slackapi.EmptyOutput{}, err
 	}
 	return slackapi.EmptyOutput{}, nil
 }
@@ -62,8 +64,9 @@ func (a *Activities) StopStream(ctx context.Context, in slackapi.StopStreamInput
 	if err != nil {
 		return slackapi.EmptyOutput{}, err
 	}
-	if _, _, err := a.client.StopStreamContext(ctx, in.Channel, in.Ts, opts...); err != nil {
-		return slackapi.EmptyOutput{}, slackError("chat.stopStream", err)
+	_, _, err = a.client.StopStreamContext(ctx, in.Channel, in.Ts, opts...)
+	if err := called(ctx, "stopStream", "chat.stopStream", in.Channel, err); err != nil {
+		return slackapi.EmptyOutput{}, err
 	}
 	return slackapi.EmptyOutput{}, nil
 }
@@ -85,8 +88,8 @@ func (a *Activities) PostMessage(ctx context.Context, in slackapi.PostMessageInp
 		opts = append(opts, slack.MsgOptionTS(*in.ThreadTs))
 	}
 	_, ts, err := a.client.PostMessageContext(ctx, in.Channel, opts...)
-	if err != nil {
-		return slackapi.MessageOutput{}, slackError("chat.postMessage", err)
+	if err := called(ctx, "postMessage", "chat.postMessage", in.Channel, err); err != nil {
+		return slackapi.MessageOutput{}, err
 	}
 	return slackapi.MessageOutput{Ts: ts}, nil
 }
@@ -107,16 +110,18 @@ func (a *Activities) UpdateMessage(ctx context.Context, in slackapi.UpdateMessag
 		}
 		opts = append(opts, slack.MsgOptionBlocks(blocks...))
 	}
-	if _, _, _, err := a.client.UpdateMessageContext(ctx, in.Channel, in.Ts, opts...); err != nil {
-		return slackapi.EmptyOutput{}, slackError("chat.update", err)
+	_, _, _, err := a.client.UpdateMessageContext(ctx, in.Channel, in.Ts, opts...)
+	if err := called(ctx, "updateMessage", "chat.update", in.Channel, err); err != nil {
+		return slackapi.EmptyOutput{}, err
 	}
 	return slackapi.EmptyOutput{}, nil
 }
 
 // DeleteMessage calls chat.delete.
 func (a *Activities) DeleteMessage(ctx context.Context, in slackapi.DeleteMessageInput) (slackapi.EmptyOutput, error) {
-	if _, _, err := a.client.DeleteMessageContext(ctx, in.Channel, in.Ts); err != nil {
-		return slackapi.EmptyOutput{}, slackError("chat.delete", err)
+	_, _, err := a.client.DeleteMessageContext(ctx, in.Channel, in.Ts)
+	if err := called(ctx, "deleteMessage", "chat.delete", in.Channel, err); err != nil {
+		return slackapi.EmptyOutput{}, err
 	}
 	return slackapi.EmptyOutput{}, nil
 }
@@ -135,8 +140,8 @@ func (a *Activities) SetThreadStatus(ctx context.Context, in slackapi.SetThreadS
 		Status:          in.Status,
 		LoadingMessages: in.LoadingMessages,
 	})
-	if err != nil {
-		return slackapi.EmptyOutput{}, slackError("assistant.threads.setStatus", err)
+	if err := called(ctx, "setThreadStatus", "assistant.threads.setStatus", in.Channel, err); err != nil {
+		return slackapi.EmptyOutput{}, err
 	}
 	return slackapi.EmptyOutput{}, nil
 }
@@ -148,10 +153,35 @@ func (a *Activities) OpenView(ctx context.Context, in slackapi.OpenViewInput) (s
 		return slackapi.OpenViewOutput{}, invalidRequest(err)
 	}
 	resp, err := a.client.OpenViewContext(ctx, in.TriggerID, view)
-	if err != nil {
-		return slackapi.OpenViewOutput{}, slackError("views.open", err)
+	if err := called(ctx, "openView", "views.open", "", err); err != nil {
+		return slackapi.OpenViewOutput{}, err
 	}
 	return slackapi.OpenViewOutput{ViewID: resp.ID}, nil
+}
+
+// called logs the Slack call method that operation made: one INFO line, with the channel (none for
+// views.open) and the outcome, "ok" or Slack's error string, through the activity's logger. It
+// never logs the token, the text, or the blocks. It returns the error the caller gets, from
+// slackError, or nil.
+func called(ctx context.Context, operation, method, channel string, err error) error {
+	attrs := []any{"operation", operation, "method", method}
+	if channel != "" {
+		attrs = append(attrs, "channel", channel)
+	}
+	var resp slack.SlackErrorResponse
+	switch {
+	case err == nil:
+		attrs = append(attrs, "outcome", "ok")
+	case errors.As(err, &resp):
+		attrs = append(attrs, "outcome", resp.Err)
+	default:
+		attrs = append(attrs, "outcome", "failed", "error", err.Error())
+	}
+	activity.GetLogger(ctx).Info("Slack call", attrs...)
+	if err != nil {
+		return slackError(method, err)
+	}
+	return nil
 }
 
 // withChunks adds chunks to opts as slack-go's chunks option, if there are any.

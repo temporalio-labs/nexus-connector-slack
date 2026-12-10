@@ -77,7 +77,7 @@ with `InvalidRequest`, rather than silently dropped.
 
 ### `text`
 
-Sent unescaped, as the harness sends it: `<`, `>`, and `&` are Slack's formatting syntax.
+Sent unescaped: `<`, `>`, and `&` are Slack's formatting syntax.
 
 ### `recipientTeamId`
 

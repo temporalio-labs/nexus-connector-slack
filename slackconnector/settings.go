@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/temporalio/nexus-connector-slack/nexus-connector-shared/logging"
 	"github.com/temporalio/nexus-connector-slack/nexus-connector-shared/settings"
 	"github.com/temporalio/nexus-connector-slack/nexus-connector-shared/temporalclient"
 )
@@ -27,6 +28,7 @@ var Settings = &settings.Program{
 				"task queue, so a second Slack app's copy needs another namespace. `default` is an ordinary name.",
 			Docs: "See [Temporal Cloud](#temporal-cloud).",
 		}.Section(),
+		logging.Section(),
 		{Title: "Network", Variables: proxyVariables},
 	},
 }

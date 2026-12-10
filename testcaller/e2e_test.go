@@ -46,6 +46,7 @@ func TestEndToEnd(t *testing.T) {
 	t.Cleanup(callerClient.Close)
 	callerWorker := worker.New(callerClient, testcaller.TaskQueue, worker.Options{})
 	callerWorker.RegisterWorkflow(testcaller.ReplyWorkflow)
+	callerWorker.RegisterWorkflow(testcaller.PostWorkflow) // Post's own worker shares the task queue
 	require.NoError(t, callerWorker.Start())
 	t.Cleanup(callerWorker.Stop)
 
@@ -84,6 +85,17 @@ func TestEndToEnd(t *testing.T) {
 		assert.Equal(t, out.PromptTS, fake.CallsTo("chat.update")[0].Form.Get("ts"), "updateMessage got postMessage's ts")
 		assert.Equal(t, out.PromptTS, fake.CallsTo("chat.delete")[0].Form.Get("ts"))
 		assert.Contains(t, fake.CallsTo("views.open")[0].JSON, `"trigger_id":"trig-1"`)
+	})
+
+	t.Run("the starter posts a message", func(t *testing.T) {
+		before := len(fake.CallsTo("chat.postMessage"))
+		ts, err := testcaller.Post(ctx, callerClient, "C9", "Hello from Temporal")
+		require.NoError(t, err)
+		require.NotEmpty(t, ts)
+		posted := fake.CallsTo("chat.postMessage")
+		require.Len(t, posted, before+1)
+		assert.Equal(t, "C9", posted[before].Form.Get("channel"))
+		assert.Equal(t, "Hello from Temporal", posted[before].Form.Get("text"))
 	})
 
 	t.Run("a Slack error reaches the caller, not retried", func(t *testing.T) {

@@ -1,19 +1,11 @@
 # Setup
 
-## Tested versions
-
-| Component | Version |
-|---|---|
-| Go | 1.26 or later (go.mod: `go 1.26.1`) |
-| Go SDK | v1.50 or later (`temporalnexus.StartActivity`) |
-| Temporal Server | 1.32 or later |
-| Temporal CLI | 1.9.1 or later (for the local dev server) |
-
 ## Prerequisites
 
 - **Go 1.26 or later.**
-- **Temporal Server 1.32 or later**, or Temporal Cloud. The connector's namespace needs
-  **standalone activities with completion callbacks** enabled (see below).
+- **Temporal Server 1.32 or later** (Temporal CLI 1.9.1 or later for a local dev server), or
+  Temporal Cloud. The connector's namespace needs **standalone activities with completion
+  callbacks** enabled (see below).
 - **A Slack app with a bot token** (`xoxb-...`). See [Create a Slack app](#create-a-slack-app-and-bot-token) below.
 
 ### Create a Slack app and bot token
@@ -30,10 +22,6 @@
 
 Keep the token secret: set it only in the Outbound Connector's environment, never in a caller's
 input, a command line, or a log.
-
-`chat:write` lets the bot post only in conversations it is a member of. Invite the bot to a
-channel first, or Slack answers `not_in_channel`. Assistant threads, and so `setThreadStatus`,
-exist only in apps with Slack's **Agents & AI Apps** feature turned on.
 
 ## Environment variables
 
@@ -73,6 +61,13 @@ gRPC headers sent with every call to Temporal: `TEMPORAL_GRPC_META_<NAME>` sends
 | `TEMPORAL_CODEC_AUTH` (secret) |  | none | The `Authorization` header value to send to `TEMPORAL_CODEC_ENDPOINT`, such as `Bearer <token>`. |
 | `TEMPORAL_GRPC_META_<NAME>` (secret) |  |  | The header's value. |
 
+### Logging
+
+| Variable | Required | Default | Meaning |
+|---|---|---|---|
+| `LOG_LEVEL` |  | info | The least severe log lines to write: `debug`, `info`, `warn` or `error`. `debug` is for chasing a problem. |
+| `LOG_FORMAT` |  | text | `text` for `key=value` lines, or `json` for one JSON object per line, for a log collector. |
+
 ### Network
 
 | Variable | Required | Default | Meaning |
@@ -83,17 +78,8 @@ gRPC headers sent with every call to Temporal: `TEMPORAL_GRPC_META_<NAME>` sends
 
 <!-- settings:end -->
 
-The Outbound Connector connects to Temporal using the same environment variables as the
-`temporal` CLI ([envconfig](https://pkg.go.dev/go.temporal.io/sdk/contrib/envconfig)), and the
-same profile file. A variable overrides the file.
-
-The namespace defaults to `connectors`. To use another, set `TEMPORAL_NAMESPACE` or the profile's
-`namespace`. `default` is an ordinary name: `TEMPORAL_NAMESPACE=default` uses the `default`
-namespace.
-
-All Nexus connectors default to the same `connectors` namespace, and their task queues keep them
-apart. This connector's task queue is `nexus-connector-slack`, a constant that can't be changed.
-To serve a second Slack app, run its copy in another namespace.
+The Outbound Connector connects to Temporal with the same environment variables and profile file
+as the `temporal` CLI ([envconfig](https://pkg.go.dev/go.temporal.io/sdk/contrib/envconfig)).
 
 ## Setup page
 
@@ -103,24 +89,18 @@ To work out the variables in a form and test them before starting the Outbound C
 make configui    # or: go run ./configui --addr localhost:8090
 ```
 
-and open <http://localhost:8090>. The page shows every variable above with its help and default,
-and the value set in the terminal you started it from. `SLACK_BOT_TOKEN` and `TEMPORAL_API_KEY`
-show only as set or not set; a token you type is used for the test only, never shown again or
-saved. **Test** checks:
+and open <http://localhost:8090> (it answers only on localhost). The page shows every variable
+above with the value set in the terminal you started it from. A token you type is used for the test
+only, never shown again or saved. **Test** checks:
 
-- **Settings**: every variable, as the Outbound Connector checks them at startup, listing every
-  problem at once.
-- **Temporal**: it connects as the Outbound Connector would, then checks that the namespace exists
-  and that a Nexus endpoint targets it and the task queue `nexus-connector-slack`. If none does, it
-  shows the command to create one.
-- **Slack**: it calls `auth.test` with the token, as the Outbound Connector does at startup, and
-  shows the team and bot user, or Slack's error (such as `invalid_auth`). Then it checks the
-  token's scopes, which Slack returns with `auth.test`, against what the operations need, and names
-  each missing scope with the operations that need it: `chat:write` for every operation but
-  `openView` (`setThreadStatus` also accepts `assistant:write`).
+- **Settings**: every variable, as the Outbound Connector checks them at startup.
+- **Temporal**: the connection, the namespace, and a Nexus endpoint targeting it and the task queue
+  `nexus-connector-slack`. If there is none, it shows the command to create one.
+- **Slack**: the token, with `auth.test` (team and bot user, or Slack's error), and any scope the
+  token lacks, with the operations that need it.
 
-The page ends with the `export` lines to set, with a `<set NAME>` placeholder for the token. It
-never changes the Outbound Connector's environment, and it only answers on localhost.
+The page ends with the `export` lines to set. It never changes the Outbound Connector's
+environment.
 
 ## Start Temporal
 
@@ -132,15 +112,8 @@ temporal server start-dev \
   --namespace connectors --namespace my-app
 ```
 
-Replace `my-app` with the namespace your callers run in. The Outbound Connector uses
-`connectors` by default; pass additional `--namespace` flags for each caller namespace.
-
-**Why `activity.enableCallbacks=true`?** The Outbound Connector completes Nexus operations through
-standalone activity completion callbacks. Without this flag, every call fails with
-`handler error (BAD_REQUEST)` and the Outbound Connector logs
-`completion callbacks are not enabled for this namespace`.
-
-If a dev server is already running on port 7233, check before stopping it.
+Replace `my-app` with the namespace your callers run in, with one `--namespace` for each.
+Without `activity.enableCallbacks=true`, every call fails with `handler error (BAD_REQUEST)`.
 
 ### On another server
 
@@ -170,13 +143,10 @@ export SLACK_BOT_TOKEN=xoxb-...
 go run ./cmd/outbound
 ```
 
-The Outbound Connector polls task queue `nexus-connector-slack`.
-
 ## Verify the Outbound Connector is running
 
-At startup the Outbound Connector checks the token with `auth.test` and connects to Temporal,
-then logs its configuration (the token only as set), the team and bot user the token belongs to,
-and what it will do:
+At startup the Outbound Connector checks the token with `auth.test`, connects to Temporal, and
+logs its configuration, the team and bot user the token belongs to, and what it will do:
 
 ```
 Outbound Connector configuration (values marked "default" come from variables that aren't set):
@@ -188,16 +158,18 @@ Outbound Connector configuration (values marked "default" come from variables th
     namespace        connectors (default)
     address          localhost:7233 (default)
     payload codec    none: payloads go to Temporal as they are, unencrypted (set TEMPORAL_CODEC_ENDPOINT to encrypt them)
+  Logging
+    LOG_LEVEL        info (default)
+    LOG_FORMAT       text (default)
 What the Outbound Connector will do:
   - Serve the SlackService Nexus service: each operation runs as a standalone activity that makes one Slack Web API call as the bot user.
   - Take Nexus requests on the task queue "nexus-connector-slack": point the Nexus endpoint at it.
   - Give each Slack call one attempt of up to 30s: nothing is retried.
   - Send streams to the team T0123 unless the caller sets recipientTeamId.
-Starting worker on namespace "connectors", task queue "nexus-connector-slack"
+time=... level=INFO msg="Starting worker" namespace=connectors taskQueue=nexus-connector-slack
 ```
 
-If anything fails at startup — a bad or missing token, an unreachable Temporal server — the
-Outbound Connector reports every problem together and exits:
+If anything fails at startup, the Outbound Connector reports every problem together and exits:
 
 ```
 The Outbound Connector can't start:
@@ -207,18 +179,23 @@ Failed to connect to Temporal:
   - failed reaching server: ... connection refused
 ```
 
-Each check runs independently, so one run shows all problems rather than only the first.
-
-A running call appears as a standalone activity in the Outbound Connector's namespace:
-
-```bash
-temporal activity list --namespace connectors
-```
-
 ## Temporal Cloud
 
 Set `TEMPORAL_ADDRESS` to your Cloud frontend, `TEMPORAL_API_KEY` to your Cloud API key (or use
-mTLS with `TEMPORAL_TLS_CLIENT_CERT_PATH` / `TEMPORAL_TLS_CLIENT_KEY_PATH`), and `TEMPORAL_NAMESPACE` to your Cloud
-namespace. Create the Nexus endpoint in the Cloud UI or with `tcld`, and allow the callers'
+mTLS with `TEMPORAL_TLS_CLIENT_CERT_PATH` and `TEMPORAL_TLS_CLIENT_KEY_PATH`), and
+`TEMPORAL_NAMESPACE` to your Cloud namespace. Create the Nexus endpoint in the Cloud UI or with `tcld`, and allow the callers'
 namespaces to call it. Confirm with Temporal that **standalone activities with completion
 callbacks** are enabled for the namespace.
+
+## Send a test message
+
+With the endpoint created and the Outbound Connector running, post a message from a caller in
+another terminal. Use a channel ID (`C...`) the bot is in, and a caller namespace from
+[Start Temporal](#local-dev-server):
+
+```bash
+TEMPORAL_NAMESPACE=my-app go run ./testcaller/starter -channel C0123
+```
+
+It prints the message's `ts`, and the message (`-text`, default `Hello from Temporal`) appears in
+the channel. If it fails or hangs, see [Troubleshooting](troubleshooting.md).
