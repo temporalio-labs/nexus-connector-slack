@@ -56,14 +56,14 @@ What to know before you start:
   [Known gaps](docs/how-it-works.md#known-gaps).
 - **The bot must be in the channel**, or Slack answers `not_in_channel`.
 - **A modal needs a fresh `trigger_id`**: it expires about 3 seconds after the user's click.
-
-It is not a fit when:
-
-- You need Slack features the connector doesn't serve: files, reactions, reading history,
-  `chat.postEphemeral`, plan updates, or block chunks in streams.
-- You need retries after a 429 or a 5xx built in.
+- **Only the operations above are supported.** Files, reactions, reading history,
+  `chat.postEphemeral`, plan updates and block chunks in streams are not yet supported.
 
 ## Documentation
+
+**How it works**
+
+- [How it works](docs/how-it-works.md): the design, the guarantees and the known gaps.
 
 **Setup**
 
@@ -81,7 +81,7 @@ started.
 **How to call it**
 
 - [Usage](docs/usage.md): calling each operation from a workflow, with Go examples.
-- [Typed clients](clients/): generated callers for Go, Python, TypeScript, Java and C#.
+- [Typed clients](clients/README.md): generated callers for Go, Python, TypeScript, Java and C#.
 
 **Usage and encryption**
 
@@ -93,10 +93,6 @@ started.
 
 - [Testing](docs/testing.md): running the tests, and a working caller that calls every operation
   to copy from.
-
-**For maintainers**
-
-- [How it works](docs/how-it-works.md): the design, the guarantees and the known gaps.
 
 AI agents: see [AGENTS.md](AGENTS.md).
 

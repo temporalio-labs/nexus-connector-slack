@@ -56,6 +56,9 @@ close to the Outbound Connector.
 
 ### With a codec compiled in
 
+This means building your own copy of the connector from source, and adding the file again when
+you upgrade. Prefer a codec server unless your codec exists only as Go code.
+
 If you would rather not run a codec server, build the Outbound Connector with your codec. Add a
 file to the `codec` package, such as `nexus-connector-shared/codec/mycodec.go`:
 

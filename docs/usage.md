@@ -2,7 +2,7 @@
 
 ## Calling from a Go workflow
 
-Use the generated types in [`clients/go/slackapi`](../clients/go/slackapi).
+Use the generated types in [`clients/go/slackapi`](../clients/go/slackapi/slackapi.go).
 [`testcaller/workflow.go`](../testcaller/workflow.go) (`ReplyWorkflow`) calls every operation and
 is the best example to copy.
 
@@ -99,4 +99,4 @@ description.
 
 ## Generating clients in other languages
 
-Generated callers for Go, Python, TypeScript, Java, and C# are in [`clients/`](../clients/).
+Generated callers for Go, Python, TypeScript, Java, and C# are in [`clients/`](../clients/README.md).

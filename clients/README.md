@@ -6,11 +6,11 @@ the contract and run `make generate` from the repo root.
 
 | Language | Folder | Package |
 |---|---|---|
-| Go | [`go/slackapi`](go/slackapi) | `github.com/temporalio/nexus-connector-slack/clients/go/slackapi` |
-| Python | [`python/slackapi`](python/slackapi) | `slackapi` |
-| TypeScript | [`typescript/slackapi`](typescript/slackapi) | `slackapi` |
-| Java | [`java/io/temporal/connectors/slack`](java/io/temporal/connectors/slack) | `io.temporal.connectors.slack` |
-| C# | [`dotnet`](dotnet) | `Temporalio.Connectors.Slack` |
+| Go | [`go/slackapi`](go/slackapi/slackapi.go) | `github.com/temporalio/nexus-connector-slack/clients/go/slackapi` |
+| Python | [`python/slackapi`](python/slackapi/__init__.py) | `slackapi` |
+| TypeScript | [`typescript/slackapi`](typescript/slackapi/index.ts) | `slackapi` |
+| Java | [`java/io/temporal/connectors/slack`](java/io/temporal/connectors/slack/SlackService.java) | `io.temporal.connectors.slack` |
+| C# | [`dotnet`](dotnet/Services.cs) | `Temporalio.Connectors.Slack` |
 
 To use one, import the Go package or copy its folder into your project; [Usage](../docs/usage.md) shows a call. They need at least the SDK versions in
 nexgen's [SDK requirements](https://github.com/temporalio/nexgen/tree/v0.2.13#sdk-requirements).
