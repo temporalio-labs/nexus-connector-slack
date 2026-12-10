@@ -9,7 +9,7 @@ import (
 
 	"github.com/nexus-rpc/sdk-go/nexus"
 	"github.com/slack-go/slack"
-	"github.com/temporalio/nexus-connector-slack/generated/slackapi"
+	"github.com/temporalio/nexus-connector-slack/clients/go/slackapi"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/temporalnexus"

@@ -113,3 +113,16 @@ func TestProblems_EmptyProgram(t *testing.T) {
 	s.Config(errors.New("bad"))
 	require.EqualError(t, s.Problems(), "The program can't start:\nInvalid program configuration:\n  - bad")
 }
+
+// The Temporal client logs through Logger, so LOG_LEVEL and LOG_FORMAT apply to it too.
+func TestTemporal_ClientLogsThroughLogger(t *testing.T) {
+	var logs bytes.Buffer
+	s := New("Outbound Connector", env(t, nil))
+	s.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+	var dialed client.Options
+	s.Dial = func(opts client.Options) (client.Client, error) { dialed = opts; return nil, errors.New("not dialing") }
+	s.Temporal()
+	require.NotNil(t, dialed.Logger)
+	dialed.Logger.Info("from the client")
+	require.Contains(t, logs.String(), "msg=\"from the client\"")
+}

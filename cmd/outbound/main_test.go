@@ -86,3 +86,33 @@ func TestStartupReport(t *testing.T) {
 		require.Contains(t, got, want)
 	}
 }
+
+// An invalid LOG_LEVEL or LOG_FORMAT is reported with the other configuration problems.
+func TestCheckAll_ReportsInvalidLogging(t *testing.T) {
+	env := settings.Map{
+		"TEMPORAL_CONFIG_FILE": filepath.Join(t.TempDir(), "none.toml"),
+		"SLACK_BOT_TOKEN":      "xoxb-s3cret",
+		"LOG_LEVEL":            "verbose",
+		"LOG_FORMAT":           "yaml",
+	}
+	dial := func(client.Options) (client.Client, error) { return nil, errors.New("connection refused") }
+	connect := func(context.Context, string) (*slackconnector.Activities, *slack.AuthTestResponse, error) {
+		require.Fail(t, "connected with an invalid configuration")
+		return nil, nil, nil
+	}
+	s, _, _, _, _ := checkAll(env, dial, connect)
+	require.ErrorContains(t, s.Problems(), "Invalid Outbound Connector configuration:\n"+
+		`  - LOG_LEVEL must be debug, info, warn or error, not "verbose"`+"\n"+
+		`  - LOG_FORMAT must be text or json, not "yaml"`)
+}
+
+// The startup report shows LOG_LEVEL and LOG_FORMAT.
+func TestStartupReport_Logging(t *testing.T) {
+	env := settings.Map{"LOG_LEVEL": "warn", "LOG_FORMAT": "json", "TEMPORAL_CONFIG_FILE": filepath.Join(t.TempDir(), "none.toml")}
+	got := startupReport(env, &slack.AuthTestResponse{}, client.Options{Namespace: "connectors"})
+	require.Contains(t, got, "  Logging\n")
+	require.Contains(t, got, "LOG_LEVEL        warn\n")
+	require.Contains(t, got, "LOG_FORMAT       json")
+	got = startupReport(settings.Map{}, &slack.AuthTestResponse{}, client.Options{Namespace: "connectors"})
+	require.Contains(t, got, "LOG_LEVEL        info (default)")
+}

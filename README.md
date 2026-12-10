@@ -2,161 +2,99 @@
 
 # Slack Connector
 
-## What are Nexus Connectors?
+A Nexus connector lets a Temporal workflow work with a system outside Temporal without writing that
+integration itself. It runs as a Temporal worker and offers its operations through a
+[Nexus](https://docs.temporal.io/nexus) endpoint, so it is written once and called from any language
+Temporal supports. The connector holds the credentials, and you decide which namespaces may call
+which endpoint.
 
-A Nexus Connector lets a Temporal workflow work with a system outside Temporal, such as a message
-broker, a payment provider, a chat platform, or an HTTP API, without writing that integration
-itself. Each connector runs as a Temporal worker and offers its operations through a
-[Nexus](https://docs.temporal.io/nexus) endpoint. Some operations map directly to one call on the
-outside system; others wrap several calls into one durable step, such as creating, finalizing, and
-sending an invoice. Because callers reach the connector through Nexus, it is written once and
-called from any language Temporal supports, with [typed clients](docs/clients.md) generated from
-the connector's contract.
-
-Connectors lower the cost of adopting Temporal. Teams arriving from platforms that ship
-hundreds of prebuilt connectors can reach the systems they already depend on without building
-each integration by hand, and a service moving into Temporal can keep talking to the services
-around it over the Kafka topics or HTTP calls they already use. Running a connector behind a Nexus
-endpoint also keeps credentials in one place: the connector holds the keys, and you decide which
-namespaces may call which endpoint, such as a read-only endpoint for one team and a read-write one
-for another, following the principle of least privilege.
-
-## What is the Slack Connector?
-
-**Slack Web API calls for your workflows, without a token in your code.** The Slack connector is a
-Temporal worker that calls the Slack Web API for your workflows. A workflow names the operation —
-post a message, start a stream, open a modal — and the connector's bot token makes the call. The
-workflow needs no Slack token or SDK of its own, and can be written in any language Temporal
-supports. It runs as one program, the Outbound Connector, which runs as a Nexus operation and
-calls Slack: it sends messages **out** of Temporal to Slack.
+The Slack connector runs as one program, the Outbound Connector, which serves a Nexus operation for
+each Slack Web API call it makes with its bot token: it sends messages **out** of Temporal to Slack.
+Your workflow needs no Slack token or SDK of its own.
 
 ```
- your namespace                         connector namespace
+ your namespace                         namespace: connectors
 ┌──────────────────────┐    Nexus     ┌──────────────────────────────────────┐
-│ your workflow        │────────────▶ │ SlackService.<operation>             │
-│  postMessage(input)  │              │   one attempt, bot token kept here   │
-│  → MessageOutput{ts} │ ◀─────────── │   ──▶ Slack Web API call            │
+│ your workflow        │────────────▶ │ Outbound Connector:                  │
+│  postMessage(input)  │   endpoint   │  SlackService.<operation> →          │
+│  → {ts}              │ ◀─────────── │  one Slack Web API call              │
 └──────────────────────┘              └──────────────────────────────────────┘
 ```
 
-| Operation | Slack method | Input (contract fields) | Returns | Bot token scope |
-|---|---|---|---|---|
-| `startStream` | `chat.startStream` | `channel`, `threadTs`, `recipientUserId`, `recipientTeamId`, `taskDisplayMode`, `chunks` | `ts` | `chat:write` |
-| `appendStream` | `chat.appendStream` | `channel`, `ts`, `chunks` (at least one) | | `chat:write` |
-| `stopStream` | `chat.stopStream` | `channel`, `ts`, `chunks` | | `chat:write` |
-| `postMessage` | `chat.postMessage` | `channel`, `threadTs`, `text`, `blocks` | `ts` | `chat:write` |
-| `updateMessage` | `chat.update` | `channel`, `ts`, `text`, `markdownText`, `blocks` | | `chat:write` |
-| `deleteMessage` | `chat.delete` | `channel`, `ts` | | `chat:write` |
-| `setThreadStatus` | `assistant.threads.setStatus` | `channel`, `threadTs`, `status`, `loadingMessages` | | `chat:write` (or `assistant:write`) |
-| `openView` | `views.open` | `triggerId`, `view` | `viewId` | none; needs a `trigger_id` from a user interaction |
+| Operation | Slack method | Returns |
+|---|---|---|
+| `startStream` | `chat.startStream` | `ts` |
+| `appendStream` | `chat.appendStream` | |
+| `stopStream` | `chat.stopStream` | |
+| `postMessage` | `chat.postMessage` | `ts` |
+| `updateMessage` | `chat.update` | |
+| `deleteMessage` | `chat.delete` | |
+| `setThreadStatus` | `assistant.threads.setStatus` | |
+| `openView` | `views.open` | `viewId` |
 
-The contract, [`slack.nexusrpc.yaml`](slack.nexusrpc.yaml), has a full description of each field.
-
-> **Known gap:** This connector does not yet have the retry, timeout, and rate-limit behavior of
-> nexus-connector-http and nexus-connector-stripe. Each call gets one attempt of up to 30 seconds
-> with no retries. See [docs/how-it-works.md](docs/how-it-works.md#known-gaps) for the full list.
-
-## The problem it solves
-
-Running Slack calls from a workflow leaves a few things to handle, and the connector handles them
-today:
-
-- **Keeping the token out of workflow history and callers.** A workflow names a channel, text,
-  or view; the bot token stays on the connector. Callers in any namespace or language reach the
-  connector through a Nexus endpoint without holding the token.
-- **One endpoint, shared across namespaces and languages.** A workflow in any namespace or
-  language calls the same `SlackService` operations. The Outbound Connector runs once and handles
-  all of them.
-- **Access control per endpoint.** You decide which namespaces can call which endpoint. Teams can
-  reach Slack without you handing them a token.
-
-Retries when Slack returns a 429 or 5xx, and rate-limit handling, are planned. Today each call
-gets one attempt; a failure reaches the caller as an error.
+The contract, [`slack.nexusrpc.yaml`](clients/slack.nexusrpc.yaml), describes every field.
 
 ## When to use it
 
-Use it when:
+**Use the Outbound Connector** when workflows post messages, stream replies in Slack threads, set
+a thread's status line, or open modals. For a single workflow, an activity that calls Slack is often
+enough. Behind a Nexus endpoint, the Outbound Connector adds what an activity in your own worker
+can't: other teams, namespaces and languages call Slack through the same Outbound Connector, the bot
+token lives only on it, and access is granted per endpoint. Each call adds a Nexus hop.
 
-- Workflows post messages, stream AI replies in Slack threads, update status lines, or open
-  modals.
-- Several namespaces or languages all need to call the Slack Web API, and you want the bot token
-  in one place.
-- You want to grant Slack access per endpoint rather than by distributing a token.
+**Your data can be encrypted whenever it leaves your workers.** The Outbound Connector can use your
+payload codec, so what it sends to Temporal is encrypted. What reaches Slack is not changed. See
+[Encryption](docs/encryption.md).
 
-It is not yet a fit when:
+What to know before you start:
 
-- You need retries after 429s or 5xx responses. Each call gets one attempt today; retry in the
-  caller if the operation is safe to repeat. (`postMessage` and `startStream` are not, because a
-  retry creates a second message or stream.)
-- Your workflow depends on Block Kit block types or view fields the connector refuses. See
-  [Errors](docs/errors.md) and [How it works](docs/how-it-works.md#known-gaps).
-- You need Slack features the connector doesn't yet serve: files, reactions, reading history,
-  `chat.postEphemeral`, or block chunks in streams.
-
-## FAQ
-
-**Why do I need this? I can write an Activity that calls the Slack API myself.**
-You can, and for a single call that is often the right choice. The connector is that activity,
-written once. Today the main benefits are that the bot token lives only on the connector, one
-endpoint is shared across namespaces and languages, and access is controlled per endpoint. Retries
-and rate-limit handling are planned. The trade-off is a Nexus call in front of each operation.
-
-**Which bot token scopes does the connector need?**
-`chat:write` for all message and streaming operations. `setThreadStatus` needs the Agents & AI
-Apps feature enabled in your app's settings; it may also need `assistant:write`. `openView` needs
-no scope but requires a fresh `trigger_id` from a user interaction. See [Setup](docs/setup.md).
-
-**Can I send Block Kit blocks or build approval buttons?**
-Yes. Pass blocks as a JSON array in the `blocks` field of `postMessage` or `updateMessage`. The
-connector sends them to Slack unchanged. See [Usage](docs/usage.md#blocks).
-
-**Can I generate strongly typed clients for this connector?**
-Yes. The connector's operations are defined in a contract file, `slack.nexusrpc.yaml`, and a tool
-called nexgen turns it into typed request and response classes in Go, Python, TypeScript, and
-Java. See [Typed clients](docs/clients.md).
-
-**How does streaming work?**
-Call `startStream` to begin a streamed message and get its `ts`, then one or more `appendStream`
-calls to add content, then `stopStream` to finish. Each is a separate Nexus operation. See
-[Usage](docs/usage.md).
-
-**Why does `openView` fail with `expired_trigger_id`?**
-A `trigger_id` from a Slack interaction expires about 3 seconds after the click. The workflow must
-call `openView` immediately after receiving it. Any waiting before the call will miss the window.
-
-**Can my data reach Temporal only encrypted?**
-Yes. Set `TEMPORAL_CODEC_ENDPOINT` to your payload codec server on the Outbound Connector, or build
-it with your codec, and every payload it sends is encrypted before it leaves the process. Your own
-workers use the same codec. What reaches Slack is not changed. See [Encryption](docs/encryption.md).
-
-## Configuration
-
-The Outbound Connector reads `SLACK_BOT_TOKEN` (required: the app's bot token, `xoxb-...`) and the
-usual `TEMPORAL_*` variables; [Setup](docs/setup.md#environment-variables) lists them all. To work
-them out in a form, run `make configui` and open <http://localhost:8090> (it answers on localhost
-only). Its **Test** checks every variable as the Outbound Connector does at startup, connects to
-Temporal and checks the namespace and that a Nexus endpoint targets it and `nexus-connector-slack`,
-then calls Slack's `auth.test` with the token, showing the team and bot user, and checks the token
-has the scopes the operations need. It never shows the token, changes no environment, and lists
-the `export` lines to set (see [Setup page](docs/setup.md#setup-page)).
+- **It only sends.** Messages users send, button clicks and form submissions go to your own Slack
+  app's handler, not to this connector.
+- **Nothing is retried.** Each call gets one attempt of up to 30 seconds, unlike the other
+  connectors. Retry in the caller only if the call is safe to repeat: `postMessage` and
+  `startStream` are not, because a retry makes a second message. See
+  [Known gaps](docs/how-it-works.md#known-gaps).
+- **The bot must be in the channel**, or Slack answers `not_in_channel`.
+- **A modal needs a fresh `trigger_id`**: it expires about 3 seconds after the user's click.
+- **Only the operations above are supported.** Files, reactions, reading history,
+  `chat.postEphemeral`, plan updates and block chunks in streams are not yet supported.
 
 ## Documentation
 
-- [Setup](docs/setup.md): prerequisites, creating a Slack app and bot token, environment
-  variables, starting Temporal, creating the Nexus endpoint, and running the Outbound Connector.
-- [Usage](docs/usage.md): calling the connector from a workflow, field semantics, and Go examples.
-- [Typed clients](docs/clients.md): the contract, and generating clients for Go, Python,
-  TypeScript, and Java.
-- [Errors](docs/errors.md): error types, causes, and how to handle them in Go.
-- [Encryption](docs/encryption.md): encrypting every payload so data reaches Temporal only
-  encrypted, with your codec server or a codec compiled in, and trying it locally.
-- [Testing](docs/testing.md): test suites and the end-to-end test.
-- [How it works](docs/how-it-works.md): code structure, known gaps, and changing the contract.
-- [Troubleshooting](docs/troubleshooting.md): common Slack errors, debugging tips, and links to
-  Slack API and Temporal docs.
+**How it works**
 
-AI agents: see [AGENTS.md](AGENTS.md) for how to set up, run and call this connector, and how the
-code works.
+- [How it works](docs/how-it-works.md): the design, the guarantees and the known gaps.
+
+**Setup**
+
+There are a lot of options, because the connector is meant to be flexible enough for different
+Slack setups. Most of them can stay at their defaults: you need a handful of settings to get
+started.
+
+- [Setup](docs/setup.md): create the Slack app and bot token and the endpoint, set the environment
+  variables and run the Outbound Connector.
+- There is a setup page that tests your configuration and makes sure everything is set up right:
+  run `make configui` and open <http://localhost:8090>.
+- At startup, the Outbound Connector checks all its settings, and won't start if anything is wrong;
+  it tells you what to fix.
+
+**How to call it**
+
+- [Usage](docs/usage.md): calling each operation from a workflow, with Go examples.
+- [Typed clients](clients/README.md): generated callers for Go, Python, TypeScript, Java and C#.
+
+**Usage and encryption**
+
+- [Errors](docs/errors.md): error types and how to handle them.
+- [Encryption](docs/encryption.md): encrypting every payload with your codec.
+- [Troubleshooting](docs/troubleshooting.md): common problems and how to fix them.
+
+**Testing**
+
+- [Testing](docs/testing.md): running the tests, and a working caller that calls every operation
+  to copy from.
+
+AI agents: see [AGENTS.md](AGENTS.md).
 
 ## License
 

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os/exec"
 	"path/filepath"
@@ -12,8 +13,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"github.com/temporalio/nexus-connector-slack/clients/go/slackapi"
 	"github.com/temporalio/nexus-connector-slack/fakeslack"
-	"github.com/temporalio/nexus-connector-slack/generated/slackapi"
 	"github.com/temporalio/nexus-connector-slack/nexus-connector-shared/configui"
 	"github.com/temporalio/nexus-connector-slack/nexus-connector-shared/settings"
 	ct "github.com/temporalio/nexus-connector-slack/nexus-connector-shared/test/configuitest"
@@ -258,4 +259,11 @@ func TestTest_Temporal(t *testing.T) {
 // The page's Slack check goes through slackconnector.Connect, not a client of the page's own.
 func TestNoOwnClient(t *testing.T) {
 	ct.RequireNoOwnClient(t, ".", connectorClientMakers...)
+}
+
+// TestDescribeSlackError_NonApplicationError covers the non-ApplicationError path in
+// describeSlackError, reached when Connect fails with a network or non-Slack error.
+func TestDescribeSlackError_NonApplicationError(t *testing.T) {
+	err := errors.New("network error")
+	require.Equal(t, "network error", describeSlackError(err))
 }

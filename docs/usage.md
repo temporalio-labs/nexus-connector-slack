@@ -2,7 +2,7 @@
 
 ## Calling from a Go workflow
 
-Use the generated types in [`generated/slackapi`](../generated/slackapi).
+Use the generated types in [`clients/go/slackapi`](../clients/go/slackapi/slackapi.go).
 [`testcaller/workflow.go`](../testcaller/workflow.go) (`ReplyWorkflow`) calls every operation and
 is the best example to copy.
 
@@ -77,7 +77,7 @@ with `InvalidRequest`, rather than silently dropped.
 
 ### `text`
 
-Sent unescaped, as the harness sends it: `<`, `>`, and `&` are Slack's formatting syntax.
+Sent unescaped: `<`, `>`, and `&` are Slack's formatting syntax.
 
 ### `recipientTeamId`
 
@@ -94,10 +94,9 @@ status line.
 `channel` is required everywhere it appears. `ts` is required where it appears. `chunks` is
 required for `appendStream` (at least one). `threadTs` and `status` are required for
 `setThreadStatus`. `triggerId` and `view` are required for `openView`. Everything else is
-optional. The contract, [`slack.nexusrpc.yaml`](../slack.nexusrpc.yaml), has a full field
+optional. The contract, [`slack.nexusrpc.yaml`](../clients/slack.nexusrpc.yaml), has a full field
 description.
 
 ## Generating clients in other languages
 
-The contract, [`slack.nexusrpc.yaml`](../slack.nexusrpc.yaml), generates typed callers with
-nexgen in Go, Python, TypeScript, and Java. See [Typed clients](clients.md).
+Generated callers for Go, Python, TypeScript, Java, and C# are in [`clients/`](../clients/README.md).

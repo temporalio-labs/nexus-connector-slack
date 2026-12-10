@@ -8,8 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/temporalio/nexus-connector-slack/clients/go/slackapi"
 	"github.com/temporalio/nexus-connector-slack/fakeslack"
-	"github.com/temporalio/nexus-connector-slack/generated/slackapi"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/testsuite"
 )
@@ -405,4 +405,61 @@ func TestActivityOptions(t *testing.T) {
 	assert.Equal(t, AttemptTimeout, opts.StartToCloseTimeout)
 	require.NotNil(t, opts.RetryPolicy)
 	assert.Equal(t, int32(1), opts.RetryPolicy.MaximumAttempts)
+}
+
+// TestStartStream_ChunkErrorIsRefused covers the withChunks error path in StartStream: an invalid
+// chunk is refused before any Slack call is made.
+func TestStartStream_ChunkErrorIsRefused(t *testing.T) {
+	a, fake := connect(t)
+	_, err := run(t, a.StartStream, slackapi.StartStreamInput{
+		Channel: "C1",
+		Chunks:  []slackapi.StreamChunk{{Type: slackapi.StreamChunkTypeMarkdownText}}, // missing text
+	})
+	ae := appErr(t, err)
+	assert.Equal(t, ErrorTypeInvalidRequest, ae.Type())
+	assert.Equal(t, "chunks[0]: a markdownText chunk needs text", ae.Message())
+	assert.Empty(t, fake.CallsTo("chat.startStream"))
+}
+
+// TestStopStream_ChunkErrorIsRefused covers the withChunks error path in StopStream: an invalid
+// chunk is refused before any Slack call is made.
+func TestStopStream_ChunkErrorIsRefused(t *testing.T) {
+	a, fake := connect(t)
+	_, err := run(t, a.StopStream, slackapi.StopStreamInput{
+		Channel: "C1", Ts: "1700000000.000009",
+		Chunks: []slackapi.StreamChunk{{Type: slackapi.StreamChunkTypeMarkdownText}}, // missing text
+	})
+	ae := appErr(t, err)
+	assert.Equal(t, ErrorTypeInvalidRequest, ae.Type())
+	assert.Equal(t, "chunks[0]: a markdownText chunk needs text", ae.Message())
+	assert.Empty(t, fake.CallsTo("chat.stopStream"))
+}
+
+// TestStreamChunk_UnknownType covers the default branch of streamChunk, reached when a chunk
+// carries a type the contract doesn't define.
+func TestStreamChunk_UnknownType(t *testing.T) {
+	_, err := streamChunk(slackapi.StreamChunk{Type: "x_future_type"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `unknown chunk type "x_future_type"`)
+}
+
+// TestRawBlock_InterfaceMethods covers rawBlock's BlockType and ID methods, which satisfy the
+// slack.Block interface but carry no semantic data.
+func TestRawBlock_InterfaceMethods(t *testing.T) {
+	rb := rawBlock(`{"type":"section"}`)
+	assert.Empty(t, rb.BlockType())
+	assert.Empty(t, rb.ID())
+}
+
+// TestOpenView_BlocksNotArray covers the modalView error when view.blocks is not a JSON array.
+func TestOpenView_BlocksNotArray(t *testing.T) {
+	a, fake := connect(t)
+	_, err := run(t, a.OpenView, slackapi.OpenViewInput{
+		TriggerID: "trig-1",
+		View:      view(t, `{"type": "modal", "title": {"type": "plain_text", "text": "x"}, "blocks": "not-an-array"}`),
+	})
+	ae := appErr(t, err)
+	assert.Equal(t, ErrorTypeInvalidRequest, ae.Type())
+	assert.Contains(t, ae.Message(), "view.blocks must be an array of blocks")
+	assert.Empty(t, fake.CallsTo("views.open"))
 }

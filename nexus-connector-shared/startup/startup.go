@@ -1,14 +1,16 @@
 // Package startup is how every connector program starts, so each program's main reads as its steps:
 //
+//	logging.Install(env)              // LOG_LEVEL, LOG_FORMAT: startup logs with it, and so does the Temporal client
 //	s := startup.New("Outbound Connector", env)
 //	cfg, err := configFrom(env)
 //	s.Config(err)                     // every problem is collected, not just the first
 //	opts, c := s.Temporal()           // client options (with the payload codec) and the connection
 //	if err := s.Problems(); err != nil {
-//		log.Fatal(err)                // "The Outbound Connector can't start:" and every problem
+//		fmt.Fprintln(os.Stderr, err)  // "The Outbound Connector can't start:" and every problem, as it is
+//		os.Exit(1)
 //	}
 //	defer c.Close()
-//	log.Print(cfg.report(env, opts))  // the startup report
+//	fmt.Fprintln(os.Stderr, cfg.report(env, opts)) // the startup report, as it is
 //	err = s.Ready(ctx, connectToSystem) // waits for the payload codec, then the program's own system
 //
 // The payload codec (encryption) is handled here and in temporalclient: a program's own code never
@@ -25,6 +27,7 @@ import (
 	"github.com/temporalio/nexus-connector-slack/nexus-connector-shared/settings"
 	"github.com/temporalio/nexus-connector-slack/nexus-connector-shared/temporalclient"
 	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/log"
 )
 
 // ErrStopped is what Ready returns when its context ends, as when the program is interrupted, before
@@ -41,7 +44,8 @@ type Startup struct {
 	client   client.Client
 	// Dial connects to Temporal: client.Dial, unless a test replaces it.
 	Dial func(client.Options) (client.Client, error)
-	// Logger logs Ready's waits: slog.Default(), unless a test replaces it.
+	// Logger logs Ready's waits and is the Temporal client's logger: slog.Default(), unless a test
+	// replaces it.
 	Logger *slog.Logger
 }
 
@@ -69,13 +73,15 @@ func (s *Startup) Config(err error) {
 
 // Temporal loads the Temporal client options from the environment (temporalclient.Options: the
 // TEMPORAL_* variables, the profile file, the namespace default and the payload codec) and
-// connects, recording any problem. The client is nil if either failed.
+// connects with Logger as the client's logger, recording any problem. The client is nil if either
+// failed.
 func (s *Startup) Temporal() (client.Options, client.Client) {
 	opts, err := temporalclient.Options(s.env)
 	if err != nil {
 		s.Add("Failed to load Temporal client configuration", err)
 		return client.Options{}, nil
 	}
+	opts.Logger = log.NewStructuredLogger(s.Logger)
 	s.opts = opts
 	c, err := s.Dial(opts)
 	if err != nil {

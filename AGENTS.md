@@ -93,10 +93,9 @@ default to `connectors` and are kept apart by task queue. This one's is the cons
 ## Call it
 
 From a workflow, with a Nexus client for `SlackService` on the endpoint. Go callers use
-`generated/slackapi`; `testcaller/workflow.go` (`ReplyWorkflow`) calls every operation and is the
-example to copy. Other languages generate types from `slack.nexusrpc.yaml` with nexgen 0.2.9
-(`go`, `python`, `typescript`, `java`; exact commands in docs/clients.md, and
-`make clients` runs all four into `.build/clients/`).
+`clients/go/slackapi`; `testcaller/workflow.go` (`ReplyWorkflow`) calls every operation and is the
+example to copy. Generated clients for Python, TypeScript, Java and C# are in `clients/` (see
+clients/README.md).
 
 ```go
 c := workflow.NewNexusClient("slack-endpoint", slackapi.SlackService.ServiceName)
@@ -148,12 +147,16 @@ to read them.
   section (`SLACK_BOT_TOKEN` only as set, the `team <name> (<T...>)` and `bot user <name>
   (<U...>)` from `auth.test`), a Temporal section (namespace, address, payload codec), and what it
   will do. With a codec set, then `Payload codec works` once it does (until then a `WARN Can't use
-  the payload codec yet` every 5 seconds). Then `Starting worker on namespace "connectors", task
-  queue "nexus-connector-slack"`.
+  the payload codec yet` every 5 seconds). Then `msg="Starting worker" namespace=connectors
+  taskQueue=nexus-connector-slack`, and one `msg="Slack call"` line per call (operation, method,
+  channel, `outcome`: `ok` or Slack's error). `LOG_LEVEL` and `LOG_FORMAT` set the level and
+  `text`/`json`, as the `temporal` CLI's flags.
   If anything fails at startup, the Outbound Connector reports every problem together and exits
   with `The Outbound Connector can't start:`, listing each under its category (`Invalid Outbound
   Connector configuration:`, `Failed to connect to Slack:`, `Failed to connect to Temporal:`).
   Each check runs independently so one run reveals all problems.
+- To send a test message: `TEMPORAL_NAMESPACE=<callers' namespace> go run ./testcaller/starter
+  -channel <C...>` (the bot must be in the channel); it prints the message's `ts`.
 - A call is a standalone activity in the Outbound Connector's namespace with ID
   `slack-<Nexus request ID>`: `temporal activity list --namespace connectors`, then
   `temporal activity describe --namespace connectors --activity-id <id>` for its failure.
@@ -178,8 +181,7 @@ the operation runs: a `PayloadValidationError` when a generated caller encodes i
 ### Commands
 
 ```bash
-make generate        # regenerate generated/slackapi from slack.nexusrpc.yaml (downloads the pinned nexgen into .build/)
-make clients         # generate Go, Python, TypeScript and Java callers into .build/clients/ (not committed)
+make generate        # regenerate every client in clients/ from clients/slack.nexusrpc.yaml (downloads the pinned nexgen into .build/)
 make docs            # regenerate docs/setup.md's table of environment variables from slackconnector/settings.go
 make configui        # serve the setup page on http://localhost:8090
 make test            # go test -race; includes testcaller's end-to-end test, which needs the temporal CLI
@@ -194,10 +196,10 @@ a form.
 
 ### Rules for changes
 
-- The contract is `slack.nexusrpc.yaml`. After editing it, run `make generate` and commit
-  `generated/slackapi`; CI fails if it is stale. Never edit generated code. The `fqn`s pin the wire
+- The contract is `clients/slack.nexusrpc.yaml`. After editing it, run `make generate` and commit
+  `clients/`; CI fails if it is stale. Never edit generated code. The `fqn`s pin the wire
   names; keep them. Optional fields are pointers. An open JSON object (blocks, view) is
-  `type: object` with `additionalProperties: true`, which nexgen 0.2.9 generates as a struct with
+  `type: object` with `additionalProperties: true`, which nexgen 0.2.13 generates as a struct with
   `AdditionalProperties map[string]json.RawMessage`.
 - **A new environment variable goes in `slackconnector/settings.go` only**: a `settings.Define`
   with its help, default, required and check, added to a section of `Settings`; read it with
@@ -212,7 +214,8 @@ a form.
 - One operation, one activity, one Slack call. Behavior matches the harness's: no retries, 30s.
 - Send blocks as `rawBlock`, never through slack-go's typed blocks, which drop fields they don't
   know.
-- The token must never reach an error, a log, or a caller. Don't enable slack-go's debug logging,
+- The token must never reach an error, a log, or a caller; nor may message text or blocks reach a
+  log (`called` in `activities.go` logs each call). Don't enable slack-go's debug logging,
   which prints requests.
 - A new Slack method the fake doesn't answer needs a case in `fakeslack`.
 - For a test that guards a fix, break the code and confirm the test fails before calling it done.
@@ -257,11 +260,14 @@ a form.
     until it works; `Describe` is the report's `payload codec` line. `ErrUnchanged`: a codec that
     encodes nothing.
   - `report`: `Format`, `Section`, `Setting`, `Env` (marks defaults) for the startup report.
+  - `logging`: `LOG_LEVEL` and `LOG_FORMAT` (`Section()`, in `Settings`; `ReportSection` for the
+    report), `New`, and `Install`, which main calls first; `startup.Temporal` gives the default
+    logger to the Temporal client.
   - `settings`: `Program` (sections of `Variable`s and `Family`s), `Load(env)` (every problem at
     once), `Define`/`Typed`, `Env` (`OS()` or `Map`), and `Markdown` for the docs table.
   - `configui`: the setup page; `test/codectest` and `test/configuitest`: test helpers;
-    `test/encryption`: the demo AES-GCM codec (`DEMO_ENCRYPTION_KEY`) and `codecserver`. This repo
-    has no demo caller program, so nothing outside the encrypted end-to-end test uses it.
+    `test/encryption`: the demo AES-GCM codec (`DEMO_ENCRYPTION_KEY`) and `codecserver`. Nothing
+    outside the encrypted end-to-end test uses it (the starter doesn't encrypt).
     `deadline` and `nexussend` are unused here.
 - `configui/`: the setup page, never imported by the Outbound Connector. The page is
   `nexus-connector-shared/configui`; this repo's `main.go` runs it and `connector.go` has this
@@ -275,7 +281,8 @@ a form.
 - `fakeslack/` (test only): an `httptest` Slack that records each call's method, form or JSON
   body; `FailNext` (an `ok: false` answer), `FaultNext` (an HTTP status) and `SetScopes`
   (auth.test's `X-OAuth-Scopes`).
-- `testcaller/` (test only): `ReplyWorkflow` and the end-to-end test.
+- `testcaller/` (test only): `ReplyWorkflow`, the end-to-end test, and `starter` (`PostWorkflow`
+  through `Post`, with its own worker).
 
 ### Tests
 

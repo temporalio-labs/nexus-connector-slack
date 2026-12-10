@@ -15,6 +15,7 @@ repo has a copy. Moving to the module is then only a change of import path.
 | `settings` | Declaring and reading environment variables: `Program`, `Variable`, `Env`, and the parse functions most variables need (`Text`, `RequiredText`, `PositiveInt`, `Bool`, `Duration`, `Minutes`, ...), each returning its default when unset. The only code that reads the process's environment. Generates the tables in `docs/setup.md`. | Every program |
 | `temporalclient` | The Temporal client options every program connects with: `TEMPORAL_*` variables and the profile file, namespace default `connectors`, and the payload codec. The startup report's Temporal section. | Every program |
 | `codec` | Encryption: adds the user's payload codec (`TEMPORAL_CODEC_ENDPOINT`, or compiled in) to the client, encrypting payloads and errors, and checks it works at startup. | `temporalclient`, `startup` |
+| `logging` | The log: `LOG_LEVEL` and `LOG_FORMAT` (`Section`, for a program's settings), `New` to build the logger, `Install` to make it the default, writing to stderr. | Every program's `main` |
 | `startup` | How a program starts: collect every problem before exiting, connect to Temporal, then wait for the payload codec and the program's own system. | Every program's `main` |
 | `report` | The startup report's format: settings in sections, defaults marked, durations as people write them, then what the program will do. | Every program |
 | `deadline` | How long an Outbound Connector's call may take: its limit, ending `CallbackMargin` before the caller's Nexus operation times out. | Outbound Connectors |
@@ -27,15 +28,17 @@ repo has a copy. Moving to the module is then only a change of import path.
 A connector's `main` reads as its steps, with encryption and the rest handled here:
 
 ```go
+logging.Install(env) // its settings list logging.Section()
 s := startup.New("Outbound Connector", env)
 cfg, err := configFrom(env)
 s.Config(err)
 opts, c := s.Temporal()
 if err := s.Problems(); err != nil {
-	log.Fatal(err)
+	fmt.Fprintln(os.Stderr, err)
+	os.Exit(1)
 }
 defer c.Close()
-log.Print(cfg.report(env, opts))
+fmt.Fprintln(os.Stderr, cfg.report(env, opts))
 if err := s.Ready(ctx, connectToTheSystem); err != nil { ... }
 ```
 
